@@ -1,0 +1,251 @@
+@page
+@model MazeChase.Pages.MazeChaseModel
+@{
+}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Maze Chase</title>
+    <style>
+        body {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            background-color: black;
+            font-family: Arial, sans-serif;
+        }
+
+        #game-container {
+            margin-top: 20px;
+        }
+
+        canvas {
+            border: 2px solid white;
+            background-color: black;
+        }
+
+        #score-display {
+            color: white;
+            font-size: 24px;
+            margin-bottom: 20px;
+        }
+
+        .controls {
+            margin-top: 20px;
+            color: white;
+        }
+    </style>
+</head>
+<body>
+    <div id="score-display">Score: 0</div>
+    <div class="controls">
+        Use arrow keys to move the chaser<br>
+        Collect all dots to win!
+    </div>
+    <div id="game-container">
+        <canvas id="gameCanvas" width="560" height="620"></canvas>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+
+        // Set canvas scaling
+        const scale = 20;
+        ctx.scale(scale, scale);
+
+        // Game objects
+        class Chaser {
+            constructor() {
+                this.reset();
+            }
+
+            reset() {
+                this.x = scale * 28;
+                this.y = scale * 15;
+                this.direction = 'right';
+                this.speed = 5;
+                this.mouth = 0;
+                this.dx = 0;
+                this.dy = 0;
+            }
+
+            update() {
+                this.mouth = (this.mouth + 1) % 2;
+
+                if (this.x < 0 || this.x > canvas.width - scale ||
+                    this.y < 0 || this.y > canvas.height - scale) {
+                    this.reset();
+                }
+            }
+
+            draw() {
+                ctx.beginPath();
+                // Left and right mouth
+                ctx.moveTo(this.x, this.y);
+                ctx.lineTo(this.x + (this.mouth ? 0 : scale));
+                ctx.lineTo(this.x, this.y);
+                ctx.closePath();
+
+                // Head shape
+                ctx.beginPath();
+                ctx.arc(this.x - (this.mouth ? 1 : 2), this.y - 3,
+                        6 * this.scale, 0, Math.PI * 2);
+                ctx.closePath();
+
+                // Body shape
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, 8 * this.scale, 0, Math.PI * 2);
+                ctx.closePath();
+
+                ctx.fillStyle = 'cyan';
+                ctx.fill();
+            }
+        }
+
+        class Wall {
+            constructor(x, y) {
+                this.x = x;
+                this.y = y;
+                this.width = scale * 30;
+                this.height = scale * 20;
+            }
+        }
+
+        // Create walls
+        const walls = [
+            new Wall(scale * 2, 0),
+            new Wall(scale * 2, canvas.height - scale),
+            new Wall(0, scale * 15),
+            new Wall(canvas.width - scale, scale * 15)
+        ];
+
+        // Create dots
+        let dots = [];
+        for (let i = 0; i < 25; i++) {
+            for (let j = 0; j < 19; j++) {
+                const x = i * scale;
+                const y = j * scale + scale;
+                dots.push({x, y});
+            }
+        }
+
+        // Game state
+        let score = 0;
+        let gameOver = false;
+        const chaser = new Chaser();
+
+        // Event listeners for controls
+        document.addEventListener('keydown', (e) => {
+            if (gameOver) return;
+
+            switch(e.key) {
+                case 'ArrowLeft':
+                    if (chaser.direction !== 'right') {
+                        chaser.dx = -1;
+                        chaser.dy = 0;
+                        chaser.direction = 'left';
+                    }
+                    break;
+                case 'ArrowRight':
+                    if (chaser.direction !== 'left') {
+                        chaser.dx = 1;
+                        chaser.dy = 0;
+                        chaser.direction = 'right';
+                    }
+                    break;
+                case 'ArrowUp':
+                    if (chaser.direction !== 'down') {
+                        chaser.dx = 0;
+                        chaser.dy = -1;
+                        chaser.direction = 'up';
+                    }
+                    break;
+                case 'ArrowDown':
+                    if (chaser.direction !== 'up') {
+                        chaser.dx = 0;
+                        chaser.dy = 1;
+                        chaser.direction = 'down';
+                    }
+                    break;
+            }
+
+            // Limit movement speed
+            chaser.x += chaser.dx * chaser.speed;
+            chaser.y += chaser.dy * chaser.speed;
+        });
+
+        // Check for dot collection
+        function checkDotCollision() {
+            const collectedDots = [];
+
+            dots.forEach((dot, i) => {
+                if (Math.abs(chaser.x - dot.x) < scale &&
+                    Math.abs(chaser.y - dot.y) < scale) {
+                    dots.splice(i, 1);
+                    score += 10;
+                    document.getElementById('score-display').textContent = `Score: ${score}`;
+
+                    if (dots.length === 0) {
+                        gameOver = true;
+                        alert('You Win!');
+                        setTimeout(() => {
+                            chaser.reset();
+                            dots.forEach(d => {
+                                const g = document.createElement('div');
+                                g.style.position = 'absolute';
+                                g.style.width = scale + 'px';
+                                g.style.height = scale + 'px';
+                                g.style.background = 'white';
+                                g.style.borderRadius = '50%';
+                                g.style.left = d.x + 'px';
+                                g.style.top = d.y + 'px';
+                                document.body.appendChild(g);
+                            });
+                            startGame();
+                        }, 1000);
+                    }
+                }
+            });
+        }
+
+        function startGame() {
+            const gameLoop = setInterval(() => {
+                // Clear canvas
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+                // Draw walls
+                walls.forEach(wall => {
+                    ctx.fillStyle = 'white';
+                    ctx.fillRect(wall.x, wall.y, wall.width, wall.height);
+                });
+
+                // Update and draw the chaser
+                chaser.update();
+                chaser.draw();
+
+                // Check for dot collection
+                checkDotCollision();
+
+                // Draw dots
+                dots.forEach((dot, i) => {
+                    ctx.fillStyle = 'white';
+                    ctx.beginPath();
+                    ctx.arc(dot.x + scale/2, dot.y + scale/2, scale-1, 0, Math.PI * 2);
+                    ctx.fill();
+                });
+
+                if (gameOver) {
+                    clearInterval(gameLoop);
+                    alert('Game Over!');
+                }
+            }, 50);
+        }
+
+        // Start the game
+        startGame();
+    </script>
+</body>
+</html>
